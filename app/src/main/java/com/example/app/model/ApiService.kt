@@ -351,6 +351,14 @@ interface ApiService {
     @GET("songs/{songId}/download")
     suspend fun downloadSong(@Path("songId") id: String): Response<ResponseBody>
 
+    /** Cấp link tải thẳng từ CDN (app tải bằng Media3, tải tiếp được khi rớt mạng). */
+    @POST("songs/{songId}/download-ticket")
+    suspend fun issueDownloadTicket(@Path("songId") id: String): Response<ApiResponse<com.example.app.model.offline.DownloadTicketDto>>
+
+    /** Đối chiếu các bài đang lưu offline: bài bị xóa / chặn trên server sẽ được trả về để xóa bản tải. */
+    @POST("songs/offline/sync")
+    suspend fun syncOfflineSongs(@Body body: com.example.app.model.offline.OfflineSyncRequest): Response<ApiResponse<com.example.app.model.offline.OfflineSyncDto>>
+
     @GET("songs/{songId}/check-downloaded")
     suspend fun checkDownloaded(@Path("songId") id: String): Response<ApiResponse<Boolean>>
 

@@ -1,5 +1,7 @@
 package com.example.app.view.Player
 
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Close
 import com.example.app.viewmodel.PlayerViewModel
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -355,32 +357,65 @@ fun PlayerScreen(
 
                 val isDownloaded = downloadViewModel.isDownloaded.value
                 val isDownloading = downloadViewModel.isDownloading.value
+                val downloadFailed = downloadViewModel.downloadError.value != null
+                val downloadProgress by downloadViewModel.progress.collectAsState()
+                val percent = downloadProgress[song.id]
                 IconButton(onClick = {
-                    if (!isDownloading && userId.isNotEmpty()) {
-                        if (isDownloaded) {
-                            downloadViewModel.deleteDownload(song.id, userId) { success ->
-                                if (success) android.widget.Toast.makeText(context, "Đã xóa bài hát ${song.name}", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            downloadViewModel.downloadSong(song, userId) { success ->
-                                if (success) android.widget.Toast.makeText(context, "Đã tải bài hát ${song.name} thành công", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    } else if (userId.isEmpty()) {
+                    if (userId.isEmpty()) {
                         android.widget.Toast.makeText(context, "Vui lòng đăng nhập để tải bài hát", android.widget.Toast.LENGTH_SHORT).show()
+                    } else if (isDownloading) {
+                        // Bấm khi đang tải = hủy
+                        downloadViewModel.deleteDownload(song.id, userId) { success ->
+                            if (success) android.widget.Toast.makeText(context, "Đã hủy tải ${song.name}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    } else if (isDownloaded) {
+                        downloadViewModel.deleteDownload(song.id, userId) { success ->
+                            if (success) android.widget.Toast.makeText(context, "Đã xóa bài hát ${song.name}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        downloadViewModel.downloadSong(song, userId) { queued ->
+                            val msg = if (queued) "Đang tải ${song.name}… (vẫn tiếp tục khi bạn rời màn hình)"
+                                      else "Không thể tải ${song.name}"
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }) {
                     if (isDownloading) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            strokeWidth = 2.dp
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            if (percent != null && percent > 0f) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    progress = { percent / 100f },
+                                    modifier = Modifier.size(28.dp),
+                                    color = Color(0xFF1DB954),
+                                    strokeWidth = 2.5.dp
+                                )
+                            } else {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Hủy tải",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     } else {
                         Icon(
-                            imageVector = if (isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
-                            contentDescription = "Download",
-                            tint = if (isDownloaded) Color(0xFF1DB954) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = when {
+                                isDownloaded -> Icons.Default.DownloadDone
+                                downloadFailed -> Icons.Default.ErrorOutline
+                                else -> Icons.Default.Download
+                            },
+                            contentDescription = if (downloadFailed) "Tải lại" else "Download",
+                            tint = when {
+                                isDownloaded -> Color(0xFF1DB954)
+                                downloadFailed -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier.size(32.dp)
                         )
                     }

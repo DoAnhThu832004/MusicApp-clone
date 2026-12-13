@@ -58,7 +58,12 @@ object PlayerManager {
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build()
+            // Đọc qua cache Media3: bài đã tải phát từ máy, bài chưa tải phát qua mạng
+            val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                com.example.app.model.offline.OfflineMedia.playbackDataSourceFactory(context)
+            )
             player = ExoPlayer.Builder(context)
+                .setMediaSourceFactory(mediaSourceFactory)
                 .setAudioAttributes(audioAttributes, true)
                 .build()
             setupPlayerListener()
@@ -133,6 +138,36 @@ object PlayerManager {
         }
     }
 
+    /**
+     * Chọn nguồn phát cho bài (chạy trên IO):
+     * 1. Bản tải cũ còn file .mp3 -> phát file.
+     * 2. Bản tải Media3 -> dùng link CDN + cacheKey = songId, player đọc từ cache (không cần mạng).
+     * 3. Chưa tải -> phát qua mạng. Vẫn gắn cacheKey để nếu bài đang tải dở thì đoạn đã có được đọc từ cache.
+     * Trả về MediaItem và việc bài có phát offline hay không.
+     */
+    private suspend fun buildMediaItem(song: Song, userId: String?): Pair<MediaItem, Boolean> {
+        val ctx = context
+        val localSong = if (ctx != null && !userId.isNullOrBlank()) {
+            com.example.app.model.room.AppDatabase.getDatabase(ctx).songDao().getDownloadedSongById(song.id, userId)
+        } else null
+
+        val legacyFile = localSong?.localAudioPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+        if (legacyFile != null && legacyFile.exists() && legacyFile.length() > 0) {
+            return MediaItem.fromUri(resolveUri(legacyFile.absolutePath)) to true
+        }
+
+        val inMedia3Cache = ctx != null && com.example.app.model.offline.OfflineMedia.isFullyDownloaded(ctx, song.id)
+        val uri = listOf(localSong?.remoteUrl, song.audioUrl)
+            .firstOrNull { !it.isNullOrBlank() && it.startsWith("http") }
+            ?: song.audioUrl.orEmpty()
+        val item = MediaItem.Builder()
+            .setUri(resolveUri(uri))
+            .setMediaId(song.id)
+            .setCustomCacheKey(song.id)
+            .build()
+        return item to inMedia3Cache
+    }
+
     fun play(song: Song, playlist: List<Song>? = null) {
         if (player == null && context != null) {
             init(context!!)
@@ -155,23 +190,9 @@ object PlayerManager {
                 }
             }
 
-            // Sử dụng userId để tìm kiếm bài hát đã tải của đúng người dùng
-            val localSong = if (context != null && !userId.isNullOrBlank()) {
-                com.example.app.model.room.AppDatabase.getDatabase(context!!).songDao()
-                    .getDownloadedSongById(song.id, userId)
-            } else null
-
-            val isOfflineSong = localSong != null && java.io.File(localSong.localAudioPath).exists()
-            val uriString = if (isOfflineSong) {
-                localSong!!.localAudioPath
-            } else {
-                song.audioUrl.toString()
-            }
-
-            val finalUri = resolveUri(uriString)
+            val (mediaItem, isOfflineSong) = buildMediaItem(song, userId)
 
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                val mediaItem = MediaItem.fromUri(finalUri)
                 player?.setMediaItem(mediaItem)
                 player?.prepare()
                 player?.play()
@@ -523,24 +544,12 @@ object PlayerManager {
                     currentUserId = userId
                 }
             }
-            val localSong = if (!userId.isNullOrBlank()) {
-                com.example.app.model.room.AppDatabase.getDatabase(ctx).songDao()
-                    .getDownloadedSongById(song.id, userId)
-            } else null
-
-            val uriString = if (localSong != null && java.io.File(localSong.localAudioPath).exists()) {
-                localSong.localAudioPath
-            } else {
-                song.audioUrl.toString()
-            }
-
-            val finalUri = resolveUri(uriString)
+            val (mediaItem, _) = buildMediaItem(song, userId)
 
             withContext(Dispatchers.Main) {
                 if (player == null) {
                     init(ctx)
                 }
-                val mediaItem = MediaItem.fromUri(finalUri)
                 player?.setMediaItem(mediaItem)
                 player?.prepare()
                 player?.seekTo(position)

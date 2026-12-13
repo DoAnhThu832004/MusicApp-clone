@@ -118,4 +118,7 @@
     <string name="xac_nhan_mo_khoa_nguoi_dung">Bạn có chắc chắn muốn mở khoá người dùng %1$s không?</string>
     <string name="tai_khoan_bi_khoa">Tài khoản của bạn đã bị khóa bởi quản trị viên</string>
     <string name="nguoi_dung_trong">Danh sách người dùng trống</string>
+    <string name="download_channel_name">Tải nhạc offline</string>
+    <string name="download_channel_description">Tiến độ tải bài hát để nghe không cần mạng</string>
+    <string name="download_waiting_network">Đang chờ kết nối mạng phù hợp…</string>
 </resources>

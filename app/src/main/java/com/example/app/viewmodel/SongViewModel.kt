@@ -45,8 +45,6 @@ class SongViewModel(
     private var currentSearchQuery: String = ""
     private var currentPage: Int = 1
 
-    var downloadProgress = mutableStateMapOf<String, Float>()
-    var isDownloading = mutableStateMapOf<String, Boolean>()
 
     private val _searchQuery = MutableStateFlow("")
     /** genreId đang được lọc cho màn hình ListAllSong (null = tất cả) */
@@ -643,39 +641,6 @@ class SongViewModel(
                 )
                 // Lùi lại trang nếu tải lỗi để người dùng có thể thử cuộn lại
                 if (isLoadMore) currentPage--
-            }
-        }
-    }
-    fun downloadSong(context: Context, song: Song) {
-        viewModelScope.launch(Dispatchers.IO) {
-            isDownloading[song.id] = true
-            downloadProgress[song.id] = 0f
-
-            try {
-                val response = repository.downloadSong(song.id)
-                if (response.isSuccessful && response.body() != null) {
-                    val file = FileUtils.saveSongToStorage(
-                        context,
-                        response.body()!!,
-                        song.name
-                    ) { progress ->
-                        downloadProgress[song.id] = progress
-                    }
-
-                    withContext(Dispatchers.Main) {
-                        if (file != null) {
-                            Toast.makeText(context, "Tải xong: ${song.name}", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Lỗi khi lưu file", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Lỗi kết nối", Toast.LENGTH_SHORT).show()
-                }
-            } finally {
-                isDownloading[song.id] = false
             }
         }
     }
