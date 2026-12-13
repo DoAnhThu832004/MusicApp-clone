@@ -458,6 +458,27 @@ class SongViewModel(
     /**
      * Gọi API AI tự động sinh mô tả & gợi ý thể loại (Feature 1)
      */
+    /** Gợi ý điền sẵn form Thêm bài hát từ tên bài / tên file (không lưu gì). */
+    fun suggestSongMetadata(
+        input: String,
+        onSuccess: (com.example.app.model.request.SongMetadataSuggestion) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val response = repository.suggestSongMetadata(input)
+                val result = response.body()?.result
+                if (response.isSuccessful && response.body()?.code == 1000 && result != null) {
+                    onSuccess(result)
+                } else {
+                    onError(response.body()?.message ?: "AI chưa gợi ý được (${response.code()})")
+                }
+            } catch (e: Exception) {
+                onError(e.message ?: "Lỗi kết nối khi gọi AI")
+            }
+        }
+    }
+
     fun enrichSongMetadata(
         songId: String,
         overwrite: Boolean = true,

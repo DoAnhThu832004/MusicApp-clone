@@ -23,6 +23,8 @@ class SongRepository(
     suspend fun deleteSong(id: String) = apiService.deleteSong(id)
     suspend fun updateSong(id: String, request: SongUpdateRequest) = apiService.updateSong(id, request)
     suspend fun enrichSongMetadata(songId: String, overwrite: Boolean = true) = apiService.enrichSongMetadata(songId, overwrite)
+    suspend fun suggestSongMetadata(input: String, artistHint: String? = null) =
+        apiService.suggestSongMetadata(com.example.app.model.request.SongMetadataSuggestRequest(input, artistHint))
     suspend fun addSongToFavorite(songId: String) = apiService.addSongToFavorite(songId)
     suspend fun deleteSongFromFavorite(songId: String) = apiService.deleteSongFromFavorite(songId)
     suspend fun searchSongsForAdmin(query: String, page: Int, size: Int) = apiService.searchSongsForAdmin(query, page, size)

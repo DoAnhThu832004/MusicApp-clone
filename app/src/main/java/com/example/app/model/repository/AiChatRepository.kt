@@ -68,6 +68,22 @@ open class AiChatRepository(
     }
 
     /**
+     * Tạo playlist kèm bài hát trong một request (một transaction ở backend).
+     */
+    open suspend fun createPlaylistWithSongs(
+        title: String,
+        songIds: List<String>,
+        description: String = "Playlist tạo bởi AI Music Companion"
+    ): Response<ApiResponse<Playlist>> {
+        return apiService.createPlaylistWithSongs(
+            com.example.app.model.request.PlaylistWithSongsRequest(title = title, description = description, songIds = songIds)
+        )
+    }
+
+    /** Hoàn tác playlist vừa được AI lưu tự động. */
+    open suspend fun deletePlaylist(playlistId: String) = apiService.deletePlaylist(playlistId)
+
+    /**
      * Thêm bài hát vào danh sách phát (Sprint 3B).
      */
     open suspend fun addSongToPlaylist(

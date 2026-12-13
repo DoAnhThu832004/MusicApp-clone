@@ -32,6 +32,18 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.app.model.ApiClient
+import com.example.app.model.repository.AdminAiRepository
+import com.example.app.view.admin.ai.AdminAiChatScreen
+import com.example.app.view.admin.song.AdminTrashScreen
+import com.example.app.viewmodel.AdminAiViewModel
+import com.example.app.viewmodel.AdminAiViewModelFactory
+import com.example.app.viewmodel.AdminTrashViewModel
+import com.example.app.viewmodel.AdminTrashViewModelFactory
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -346,6 +358,30 @@ fun NavigationDraw(
                 composable(route = Screen.UserManagementScreen.route) {
                     UserManagementScreen(userViewModel = userViewModel)
                 }
+                composable(route = Screen.AdminAiChatScreen.route) {
+                    val context = LocalContext.current
+                    val apiService = remember { ApiClient.build(context) }
+                    val adminAiRepository = remember { AdminAiRepository(apiService) }
+                    val adminAiViewModel: AdminAiViewModel = viewModel(
+                        factory = AdminAiViewModelFactory(adminAiRepository)
+                    )
+                    AdminAiChatScreen(
+                        viewModel = adminAiViewModel,
+                        onNavigateBack = { adminNavController.popBackStack() }
+                    )
+                }
+                composable(route = Screen.AdminTrashScreen.route) {
+                    val context = LocalContext.current
+                    val apiService = remember { ApiClient.build(context) }
+                    val adminAiRepository = remember { AdminAiRepository(apiService) }
+                    val adminTrashViewModel: AdminTrashViewModel = viewModel(
+                        factory = AdminTrashViewModelFactory(adminAiRepository)
+                    )
+                    AdminTrashScreen(
+                        viewModel = adminTrashViewModel,
+                        onBack = { adminNavController.popBackStack() }
+                    )
+                }
             }
         }
     }
@@ -364,6 +400,8 @@ fun DrawerContent(
     var showDialog by remember { mutableStateOf(false) }
     val itemDraw = listOf(
         NavItemsDrawer(stringResource(R.string.bai_hat), Icons.Default.MusicNote, Screen.HomeScreen.route),
+        NavItemsDrawer("AI Admin Co-pilot", Icons.Default.AutoAwesome, Screen.AdminAiChatScreen.route),
+        NavItemsDrawer("Thùng rác", Icons.Default.Delete, Screen.AdminTrashScreen.route),
         NavItemsDrawer(stringResource(R.string.album), Icons.Default.Album, Screen.AlbumScreen.route),
         NavItemsDrawer(stringResource(R.string.tac_gia), Icons.Default.Person, Screen.ArtistScreenA.route),
         NavItemsDrawer(stringResource(R.string.playlist), Icons.Default.PlaylistPlay,Screen.PlaylistScreenA.route),

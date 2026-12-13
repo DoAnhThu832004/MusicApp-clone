@@ -34,6 +34,11 @@ import com.example.app.model.ai.AiChatStreamRequest
 import com.example.app.model.ai.ChatSessionCreationRequest
 import com.example.app.model.ai.ChatMessageResponse
 import com.example.app.model.ai.ChatSessionResponse
+import com.example.app.model.ai.AdminAiChatRequest
+import com.example.app.model.ai.AdminAiChatResponse
+import com.example.app.model.ai.AdminActionCardDto
+import com.example.app.model.ai.PatchProposalRequest
+import com.example.app.model.ai.DisambiguateSelectRequest
 import com.example.app.viewmodel.SessionManager
 import okhttp3.Interceptor
 import okhttp3.MultipartBody
@@ -122,6 +127,11 @@ interface ApiService {
         @Path("id") id: String,
         @Body request: SongUpdateRequest
     ): Response<ApiResponse<Song>>
+
+    @POST("songs/ai-suggest")
+    suspend fun suggestSongMetadata(
+        @Body request: com.example.app.model.request.SongMetadataSuggestRequest
+    ): Response<ApiResponse<com.example.app.model.request.SongMetadataSuggestion>>
 
     @POST("songs/{id}/ai-enrich")
     suspend fun enrichSongMetadata(
@@ -268,6 +278,10 @@ interface ApiService {
     suspend fun getMyFollowers(): Response<ApiResponse<List<Artist>>>
     @POST("playlists")
     suspend fun createPlaylist(@Body request: PlaylistCreateRequest): Response<ApiResponse<Playlist>>
+    @POST("playlists/with-songs")
+    suspend fun createPlaylistWithSongs(
+        @Body request: com.example.app.model.request.PlaylistWithSongsRequest
+    ): Response<ApiResponse<Playlist>>
     @DELETE("playlists/{id}")
     suspend fun deletePlaylist(@Path("id") id: String): Response<ApiError>
     @Multipart
@@ -388,4 +402,63 @@ interface ApiService {
     suspend fun streamAiChat(
         @Body request: AiChatStreamRequest
     ): Response<ResponseBody>
+
+    // ===== AI Admin Co-pilot APIs =====
+    @POST("api/admin/ai/chat")
+    suspend fun sendAdminAiChat(
+        @Body request: AdminAiChatRequest
+    ): Response<ApiResponse<AdminAiChatResponse>>
+
+    @PATCH("api/admin/ai/proposals/{proposalId}")
+    suspend fun patchProposal(
+        @Path("proposalId") proposalId: String,
+        @Body request: PatchProposalRequest
+    ): Response<ApiResponse<AdminActionCardDto>>
+
+    @POST("api/admin/ai/proposals/{proposalId}/cancel")
+    suspend fun cancelProposal(
+        @Path("proposalId") proposalId: String
+    ): Response<ApiResponse<String>>
+
+    @POST("api/admin/ai/disambiguate")
+    suspend fun disambiguateSong(
+        @Body request: DisambiguateSelectRequest
+    ): Response<ApiResponse<AdminActionCardDto>>
+
+    @Multipart
+    @POST("api/admin/ai/execute-action")
+    suspend fun executeAdminAction(
+        @Part("proposalId") proposalId: okhttp3.RequestBody,
+        @Part audio: MultipartBody.Part?,
+        @Part image: MultipartBody.Part?
+    ): Response<ApiResponse<Any>>
+
+    @POST("api/admin/ai/catalog-cleanup")
+    suspend fun runCatalogCleanup(
+        @Query("limit") limit: Int? = null
+    ): Response<ApiResponse<AdminActionCardDto>>
+
+    @POST("api/admin/ai/proposals/batches/{batchId}/execute")
+    suspend fun executeProposalBatch(
+        @Path("batchId") batchId: String,
+        @Query("actionType") actionType: String? = null
+    ): Response<ApiResponse<com.example.app.model.ai.BatchExecutionResultDto>>
+
+    @POST("api/admin/ai/proposals/batches/{batchId}/cancel")
+    suspend fun cancelProposalBatch(
+        @Path("batchId") batchId: String,
+        @Query("actionType") actionType: String? = null
+    ): Response<ApiResponse<com.example.app.model.ai.BatchExecutionResultDto>>
+
+    // ===== Admin Songs Trash APIs =====
+    @GET("api/admin/songs/trash")
+    suspend fun getTrashSongs(
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 10
+    ): Response<ApiResponse<PageResponse<Song>>>
+
+    @POST("api/admin/songs/{songId}/restore")
+    suspend fun restoreTrashSong(
+        @Path("songId") songId: String
+    ): Response<ApiResponse<String>>
 }

@@ -257,7 +257,8 @@ fun AiCompanionScreen(
                                 isPlaying = PlayerManager.isPlaying(),
                                 onPlaySong = { songCard -> PlayerManager.play(songCard.toSong()) },
                                 onAddToQueue = { songCard -> PlayerManager.enqueueSong(songCard.toSong()) },
-                                onSavePlaylist = { proposal -> activePlaylistProposal = proposal }
+                                onSavePlaylist = { proposal -> activePlaylistProposal = proposal },
+                                onUndoPlaylist = { messageId -> viewModel.undoAutoSavedPlaylist(messageId) }
                             )
                         }
                     }
@@ -525,7 +526,8 @@ fun ChatBubbleItem(
     isPlaying: Boolean = false,
     onPlaySong: (SongCardDto) -> Unit = {},
     onAddToQueue: (SongCardDto) -> Unit = {},
-    onSavePlaylist: (PlaylistProposalDto) -> Unit = {}
+    onSavePlaylist: (PlaylistProposalDto) -> Unit = {},
+    onUndoPlaylist: (String) -> Unit = {}
 ) {
     val isUser = message.sender == MessageSender.USER
 
@@ -647,7 +649,8 @@ fun ChatBubbleItem(
                 Spacer(modifier = Modifier.height(6.dp))
                 AiPlaylistProposalCard(
                     proposal = message.playlistProposal,
-                    onSaveClick = { onSavePlaylist(message.playlistProposal) }
+                    onSaveClick = { onSavePlaylist(message.playlistProposal) },
+                    onUndoClick = { onUndoPlaylist(message.id) }
                 )
             }
         }

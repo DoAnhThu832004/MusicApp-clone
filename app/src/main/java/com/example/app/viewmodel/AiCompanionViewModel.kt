@@ -434,24 +434,91 @@ class AiCompanionViewModel(
 
         scope.launch(mainDispatcher) {
             try {
-                val createRes = repository.createPlaylist(title.trim())
-                if (createRes.isSuccessful && createRes.body()?.result != null) {
-                    val playlistId = createRes.body()!!.result.id
-                    for (songId in songIds) {
-                        try {
-                            repository.addSongToPlaylist(playlistId, songId)
-                        } catch (e: Exception) {
-                            Log.w("AiCompanion", "Không thể thêm bài $songId vào playlist $playlistId: ${e.message}")
-                        }
-                    }
-                    onSuccess()
-                } else {
-                    val errorMsg = createRes.errorBody()?.string() ?: "Không thể tạo danh sách phát"
-                    onError(errorMsg)
-                }
+                savePlaylist(title.trim(), songIds)
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                onError(e.localizedMessage ?: "Lỗi kết nối khi lưu playlist")
+                onError(e.message ?: "Lỗi kết nối khi lưu playlist")
             }
+        }
+    }
+
+    /**
+     * Lưu playlist bằng MỘT request (backend tạo playlist + gắn bài trong một transaction).
+     * Backend cũ chưa có endpoint (404) thì quay về cách cũ: tạo rồi thêm từng bài.
+     * @return id playlist vừa tạo
+     */
+    private suspend fun savePlaylist(title: String, songIds: List<String>): String {
+        val response = repository.createPlaylistWithSongs(title, songIds)
+        if (response.isSuccessful && response.body()?.result != null) {
+            return response.body()!!.result.id
+        }
+        if (response.code() != 404) {
+            throw IllegalStateException(response.body()?.message ?: "Không thể tạo danh sách phát (${response.code()})")
+        }
+
+        val createRes = repository.createPlaylist(title)
+        val playlistId = createRes.body()?.result?.id
+        if (!createRes.isSuccessful || playlistId == null) {
+            throw IllegalStateException(createRes.errorBody()?.string() ?: "Không thể tạo danh sách phát")
+        }
+        for (songId in songIds) {
+            try {
+                repository.addSongToPlaylist(playlistId, songId)
+            } catch (e: Exception) {
+                Log.w("AiCompanion", "Không thể thêm bài $songId vào playlist $playlistId: ${e.message}")
+            }
+        }
+        return playlistId
+    }
+
+    /**
+     * Người dùng đã nói rõ "lưu thành playlist" (backend bật autoSave): lưu luôn, không mở bảng xác nhận.
+     * Lỗi thì quay về luồng cũ (nút "Lưu Playlist" trên thẻ) thay vì mất đề xuất.
+     */
+    private fun autoSavePlaylist(messageId: String, proposal: PlaylistProposalDto) {
+        val songIds = proposal.songs.map { it.id }
+        if (songIds.isEmpty() || proposal.suggestedTitle.isBlank()) return
+        updateProposal(messageId) { it.copy(isSaving = true) }
+        scope.launch(mainDispatcher) {
+            try {
+                val playlistId = savePlaylist(proposal.suggestedTitle.trim(), songIds)
+                updateProposal(messageId) { it.copy(isSaving = false, savedPlaylistId = playlistId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateProposal(messageId) { it.copy(isSaving = false, autoSave = false) }
+                _uiState.update { it.copy(errorMessage = "Chưa lưu được playlist tự động, bạn bấm \"Lưu Playlist\" để thử lại nhé") }
+            }
+        }
+    }
+
+    /** Hoàn tác playlist vừa lưu tự động: xóa playlist, thẻ quay về trạng thái chưa lưu. */
+    fun undoAutoSavedPlaylist(messageId: String) {
+        val proposal = _uiState.value.messages.firstOrNull { it.id == messageId }?.playlistProposal ?: return
+        val playlistId = proposal.savedPlaylistId ?: return
+        updateProposal(messageId) { it.copy(isSaving = true) }
+        scope.launch(mainDispatcher) {
+            try {
+                repository.deletePlaylist(playlistId)
+                updateProposal(messageId) { it.copy(isSaving = false, savedPlaylistId = null, autoSave = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateProposal(messageId) { it.copy(isSaving = false) }
+                _uiState.update { it.copy(errorMessage = "Không hoàn tác được: ${e.message}") }
+            }
+        }
+    }
+
+    private fun updateProposal(messageId: String, transform: (PlaylistProposalDto) -> PlaylistProposalDto) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { msg ->
+                if (msg.id == messageId && msg.playlistProposal != null) {
+                    msg.copy(playlistProposal = transform(msg.playlistProposal))
+                } else msg
+            })
         }
     }
 
@@ -565,12 +632,17 @@ class AiCompanionViewModel(
 
                 val finalText = synchronized(textAccumulator) { textAccumulator.toString() }
                 withContext(mainDispatcher) {
+                    val aiMessageId = _uiState.value.messages.lastOrNull { it.isStreaming }?.id
                     finalizeStreamingMessage(
                         finalText = finalText,
                         suggestedSongs = lastSuggestedSongs,
                         playerAction = lastPlayerAction,
                         playlistProposal = lastPlaylistProposal
                     )
+                    val proposal = lastPlaylistProposal
+                    if (proposal != null && proposal.autoSave && aiMessageId != null) {
+                        autoSavePlaylist(aiMessageId, proposal)
+                    }
                 }
             }
         }

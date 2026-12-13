@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MusicNote
@@ -73,6 +74,9 @@ fun AddSong(
     var duration by remember { mutableStateOf("") }
     var releasedDate by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
+    // AI gợi ý điền sẵn form (Admin vẫn là người bấm lưu)
+    var isSuggesting by remember { mutableStateOf(false) }
+    var aiNote by remember { mutableStateOf<String?>(null) }
     if (showDatePicker) {
         DateDialog(
             onDateSelected = { formattedDate ->
@@ -140,6 +144,62 @@ fun AddSong(
                         .padding(bottom = 8.dp),
                     shape = RoundedCornerShape(15.dp)
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        enabled = nameSong.isNotBlank() && !isSuggesting,
+                        onClick = {
+                            isSuggesting = true
+                            aiNote = null
+                            songViewModel.suggestSongMetadata(
+                                input = nameSong,
+                                onSuccess = { suggestion ->
+                                    isSuggesting = false
+                                    suggestion.name?.takeIf { it.isNotBlank() }?.let { nameSong = it }
+                                    // Không ghi đè mô tả Admin đã gõ
+                                    if (description.isBlank()) {
+                                        suggestion.description?.let { description = it }
+                                    }
+                                    suggestion.genreIds.orEmpty().forEach { id ->
+                                        if (!selectedGenres.contains(id)) selectedGenres.add(id)
+                                    }
+                                    val notes = mutableListOf<String>()
+                                    if (!suggestion.genreNames.isNullOrEmpty()) {
+                                        notes += "Thể loại: " + suggestion.genreNames.joinToString(", ")
+                                    }
+                                    if (!suggestion.artists.isNullOrEmpty()) {
+                                        notes += "Nghệ sĩ đã có: " + suggestion.artists.joinToString(", ") { it.name }
+                                    }
+                                    if (!suggestion.unmatchedArtistNames.isNullOrEmpty()) {
+                                        notes += "Chưa có hồ sơ nghệ sĩ: " + suggestion.unmatchedArtistNames.joinToString(", ") +
+                                                " (hãy tạo trước khi gắn vào bài)"
+                                    }
+                                    if (!suggestion.aiAvailable) {
+                                        notes += "AI đang bận nên mới chỉ tách được tên bài, chưa có mô tả và thể loại."
+                                    }
+                                    aiNote = notes.joinToString("\n").ifBlank { null }
+                                },
+                                onError = { err ->
+                                    isSuggesting = false
+                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Text(if (isSuggesting) "AI đang gợi ý..." else "AI gợi ý từ tên bài / tên file")
+                    }
+                }
+                aiNote?.let { note ->
+                    Text(
+                        text = note,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.padding(top = 8.dp))
                 OutlinedTextField(
                     value = description,
@@ -287,6 +347,7 @@ fun AddSong(
                             ).show()
                             nameSong = ""
                             description = ""
+                            aiNote = null
                             duration = ""
                             releasedDate = ""
                             selectedGenres.clear()

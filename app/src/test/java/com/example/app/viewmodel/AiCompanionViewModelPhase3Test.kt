@@ -12,6 +12,10 @@ import com.example.app.model.ai.SongCardDto
 import com.example.app.model.ai.StreamEvent
 import com.example.app.model.repository.AiChatRepository
 import com.example.app.model.request.PlaylistCreateRequest
+import com.example.app.model.request.PlaylistWithSongsRequest
+import com.example.app.model.response.ApiError
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import com.example.app.model.response.ApiResponse
 import com.example.app.model.response.Playlist
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +36,11 @@ class AiCompanionViewModelPhase3Test {
     private fun createMockApiService(
         sessions: MutableList<ChatSessionResponse> = mutableListOf(),
         createdPlaylists: MutableList<Playlist> = mutableListOf(),
-        addedSongs: MutableList<Pair<String, String>> = mutableListOf()
+        addedSongs: MutableList<Pair<String, String>> = mutableListOf(),
+        withSongsRequests: MutableList<PlaylistWithSongsRequest> = mutableListOf(),
+        deletedPlaylists: MutableList<String> = mutableListOf(),
+        // false = giả lập backend cũ chưa có POST /playlists/with-songs (trả 404)
+        supportsWithSongs: Boolean = true
     ): ApiService {
         return Proxy.newProxyInstance(
             ApiService::class.java.classLoader,
@@ -65,6 +73,19 @@ class AiCompanionViewModelPhase3Test {
                     )
                     createdPlaylists.add(playlist)
                     Response.success(ApiResponse(code = 1000, result = playlist))
+                }
+                "createPlaylistWithSongs" -> {
+                    if (!supportsWithSongs) {
+                        Response.error<ApiResponse<Playlist>>(404, "{}".toResponseBody("application/json".toMediaType()))
+                    } else {
+                        val req = args?.get(0) as PlaylistWithSongsRequest
+                        withSongsRequests.add(req)
+                        Response.success(ApiResponse(code = 1000, result = Playlist(id = "p-ws", title = req.title, description = "", imageUrlP = null)))
+                    }
+                }
+                "deletePlaylist" -> {
+                    deletedPlaylists.add(args?.get(0) as String)
+                    Response.success(ApiError(code = 1000, message = "ok"))
                 }
                 "addSongToPlaylist" -> {
                     val playlistId = args?.get(0) as String
@@ -181,12 +202,101 @@ class AiCompanionViewModelPhase3Test {
     }
 
     @Test
-    fun saveProposedPlaylist_createsPlaylistAndAddsSongs() = runBlocking {
+    fun saveProposedPlaylist_usesSingleRequest() = runBlocking {
+        val withSongs = mutableListOf<PlaylistWithSongsRequest>()
+        val createdPlaylists = mutableListOf<Playlist>()
+        val apiService = createMockApiService(createdPlaylists = createdPlaylists, withSongsRequests = withSongs)
+        val viewModel = AiCompanionViewModel(
+            repository = AiChatRepository(apiService),
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            customScope = this
+        )
+
+        var isSuccess = false
+        viewModel.saveProposedPlaylist(title = " Học bài ", songIds = listOf("s1", "s2"), onSuccess = { isSuccess = true })
+
+        assertTrue(isSuccess)
+        assertEquals(1, withSongs.size)
+        assertEquals("Học bài", withSongs[0].title)
+        assertEquals(listOf("s1", "s2"), withSongs[0].songIds)
+        assertTrue("Không còn gọi tạo playlist + thêm từng bài", createdPlaylists.isEmpty())
+    }
+
+    @Test
+    fun completeEvent_withAutoSaveProposal_savesImmediately_andCanUndo() = runBlocking {
+        val withSongs = mutableListOf<PlaylistWithSongsRequest>()
+        val deleted = mutableListOf<String>()
+        val apiService = createMockApiService(
+            mutableListOf(ChatSessionResponse(id = "s-1", title = "Chat 1", persona = AiPersona.GENZ_DJ)),
+            withSongsRequests = withSongs,
+            deletedPlaylists = deleted
+        )
+        val song = SongCardDto(id = "song-1", name = "Lofi 1", artistNames = "A", audioUrl = "u", duration = 100L)
+        val streamEvents = listOf(
+            StreamEvent.Chunk("Đã gom playlist Học bài cho bạn!"),
+            StreamEvent.Complete(
+                messageId = "msg-3",
+                totalTokens = 30,
+                playlistProposal = PlaylistProposalDto(suggestedTitle = "Học bài", songs = listOf(song), autoSave = true)
+            )
+        )
+        val viewModel = AiCompanionViewModel(
+            repository = createRepositoryWithMockStream(apiService, streamEvents),
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            customScope = this
+        )
+
+        viewModel.sendMessage("Mở 5 bài lofi rồi lưu thành playlist học bài")
+
+        val aiMessage = viewModel.uiState.value.messages[1]
+        assertEquals(1, withSongs.size)
+        assertEquals(listOf("song-1"), withSongs[0].songIds)
+        assertEquals("p-ws", aiMessage.playlistProposal?.savedPlaylistId)
+
+        viewModel.undoAutoSavedPlaylist(aiMessage.id)
+
+        assertEquals(listOf("p-ws"), deleted)
+        val afterUndo = viewModel.uiState.value.messages[1].playlistProposal
+        assertNull(afterUndo?.savedPlaylistId)
+        assertFalse(afterUndo?.autoSave == true)
+    }
+
+    @Test
+    fun completeEvent_withoutAutoSave_doesNotSave() = runBlocking {
+        val withSongs = mutableListOf<PlaylistWithSongsRequest>()
+        val apiService = createMockApiService(
+            mutableListOf(ChatSessionResponse(id = "s-1", title = "Chat 1", persona = AiPersona.GENZ_DJ)),
+            withSongsRequests = withSongs
+        )
+        val song = SongCardDto(id = "song-1", name = "Lofi 1", artistNames = "A", audioUrl = "u", duration = 100L)
+        val streamEvents = listOf(
+            StreamEvent.Chunk("Playlist đây nè!"),
+            StreamEvent.Complete(messageId = "msg-4", totalTokens = 30,
+                playlistProposal = PlaylistProposalDto(suggestedTitle = "Lofi", songs = listOf(song)))
+        )
+        val viewModel = AiCompanionViewModel(
+            repository = createRepositoryWithMockStream(apiService, streamEvents),
+            mainDispatcher = Dispatchers.Unconfined,
+            defaultDispatcher = Dispatchers.Unconfined,
+            customScope = this
+        )
+
+        viewModel.sendMessage("Gợi ý playlist lofi")
+
+        assertTrue(withSongs.isEmpty())
+        assertNull(viewModel.uiState.value.messages[1].playlistProposal?.savedPlaylistId)
+    }
+
+    @Test
+    fun saveProposedPlaylist_fallsBackWhenBackendIsOld() = runBlocking {
         val createdPlaylists = mutableListOf<Playlist>()
         val addedSongs = mutableListOf<Pair<String, String>>()
         val apiService = createMockApiService(
             createdPlaylists = createdPlaylists,
-            addedSongs = addedSongs
+            addedSongs = addedSongs,
+            supportsWithSongs = false
         )
         val repository = AiChatRepository(apiService)
 

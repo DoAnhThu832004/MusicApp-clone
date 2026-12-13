@@ -130,7 +130,7 @@ class SseStreamClient(
                                 emit(
                                     StreamEvent.Error(
                                         errorCode = chunk.errorCode ?: "STREAM_FAILED",
-                                        message = chunk.errorCode ?: "Quá trình sinh câu trả lời bị gián đoạn"
+                                        message = streamErrorMessage(chunk.errorCode)
                                     )
                                 )
                             } else {
@@ -179,4 +179,14 @@ class SseStreamClient(
             }
         }
     }.flowOn(Dispatchers.IO)
+
+    /** Đổi mã lỗi trong gói SSE cuối (done=true, status=ERROR) thành câu thông báo cho người dùng. */
+    private fun streamErrorMessage(errorCode: String?): String = when (errorCode) {
+        "AI_EMPTY_RESPONSE" -> "AI chưa đưa ra được câu trả lời. Bạn thử hỏi lại theo cách khác nhé."
+        "AI_SAFETY_BLOCKED" -> "Nội dung này không phù hợp để AI trả lời. Bạn thử hỏi câu khác về âm nhạc nhé."
+        "AI_SERVER_BUSY" -> "Hệ thống AI đang quá tải. Vui lòng thử lại sau ít phút."
+        "AI_STREAM_INTERRUPTED" -> "Quá trình sinh câu trả lời bị gián đoạn. Vui lòng thử lại."
+        null -> "Quá trình sinh câu trả lời bị gián đoạn"
+        else -> errorCode
+    }
 }

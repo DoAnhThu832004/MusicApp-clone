@@ -117,7 +117,12 @@ data class PlayerActionDto(
  */
 data class PlaylistProposalDto(
     @SerializedName("suggestedTitle") val suggestedTitle: String,
-    @SerializedName("songs") val songs: List<SongCardDto> = emptyList()
+    @SerializedName("songs") val songs: List<SongCardDto> = emptyList(),
+    // Backend bật cờ này khi chính câu chat của người dùng đã yêu cầu lưu playlist rõ ràng
+    @SerializedName("autoSave") val autoSave: Boolean = false,
+    // Trạng thái phía app (không có trong JSON): đang lưu / đã lưu (để hiện nút Hoàn tác)
+    val isSaving: Boolean = false,
+    val savedPlaylistId: String? = null
 ) : Serializable
 
 /**

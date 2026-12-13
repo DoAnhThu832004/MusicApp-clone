@@ -17,9 +17,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +39,8 @@ import com.example.app.model.ai.PlaylistProposalDto
 fun AiPlaylistProposalCard(
     proposal: PlaylistProposalDto,
     onSaveClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onUndoClick: () -> Unit = {}
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -75,7 +78,8 @@ fun AiPlaylistProposalCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${proposal.songs.size} bài hát được tuyển chọn",
+                        text = if (proposal.savedPlaylistId != null) "✓ Đã lưu ${proposal.songs.size} bài vào Thư viện"
+                        else "${proposal.songs.size} bài hát được tuyển chọn",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                     )
@@ -84,29 +88,47 @@ fun AiPlaylistProposalCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Button(
-                onClick = onSaveClick,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.BookmarkAdd,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
+            when {
+                proposal.isSaving -> CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Lưu Playlist",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                // Đã lưu tự động theo yêu cầu của người dùng: cho phép hoàn tác thay vì hỏi trước
+                proposal.savedPlaylistId != null -> TextButton(
+                    onClick = onUndoClick,
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text("Hoàn tác", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                else -> SavePlaylistButton(onSaveClick)
             }
         }
+    }
+}
+
+@Composable
+private fun SavePlaylistButton(onSaveClick: () -> Unit) {
+    Button(
+        onClick = onSaveClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.height(34.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.BookmarkAdd,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = "Lưu Playlist",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimary
+        )
     }
 }

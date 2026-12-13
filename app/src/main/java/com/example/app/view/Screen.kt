@@ -84,4 +84,7 @@ sealed class Screen(val route : String) {
     object SeasonalThemeScreen : Screen("seasonal_theme_screen")
     // Màn hình AI Companion Chatbot (Giai đoạn 2)
     object AiCompanionScreen : Screen("ai_companion_screen")
+    // Màn hình AI Admin Co-pilot & Thùng rác (Admin.md v2.2)
+    object AdminAiChatScreen : Screen("admin_ai_chat_screen")
+    object AdminTrashScreen : Screen("admin_trash_screen")
 }
